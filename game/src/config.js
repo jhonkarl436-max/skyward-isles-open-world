@@ -1,4 +1,4 @@
-export const TITLE = "SKYWARD ISLES: Light 24 Towers, Raise 12 Islands, 144 Quests, 288 Wind Bridges";
+export const TITLE = "SKYWARD ISLES: 288 Quests, 12 Islands, 24 Towers, 288 Wind Bridges, 6 Factions, 36 Recipes, 72 Relics";
 
 export const WORLD = {
   w: 5200,
@@ -125,43 +125,48 @@ export const QUEST_KINDS = [
   { key: 'finale', label: 'Chapter Finale', icon: '👑' }
 ];
 
-export const QUEST_TOTAL = 144;
+export const QUEST_TOTAL = 288;
 
 export const QUESTS = [];
 for (let i = 0; i < ISLANDS.length; i++) {
   const isl = ISLANDS[i];
   const islandTowers = TOWERS.filter(t => t.island === i);
-  for (let s = 0; s < 12; s++) {
-    const qIdx = i * 12 + s;
-    const id = `q${qIdx + 1}`;
+  for (let s = 0; s < ARCHETYPES.length; s++) {
     const arch = ARCHETYPES[s];
-    const towerObj = islandTowers[s % islandTowers.length];
-    const tower = towerObj.id;
-    const material = BIOME_MATERIALS[isl.biome][s];
-    const reward = `${material} ${arch.rewardBase}`;
-    const coins = Math.round(50 + (qIdx / 143) * 550);
-    const chapter = i + 1;
+    for (let v = 0; v < 2; v++) {
+      const qIdx = i * 24 + s * 2 + v;
+      const id = `q${qIdx + 1}`;
+      const towerObj = islandTowers[(s + v) % islandTowers.length];
+      const tower = towerObj.id;
+      const material = BIOME_MATERIALS[isl.biome][(s + v) % BIOME_MATERIALS[isl.biome].length];
+      const rewardBase = arch.rewardBase;
+      const reward = v === 0 ? `${material} ${rewardBase}` : `${material} Greater ${rewardBase}`;
+      const coins = Math.round(50 + (qIdx / 287) * 950);
+      const chapter = i + 1;
 
-    let title;
-    if (i === 0 && s === 0) {
-      title = 'Ignite Solace North';
-    } else {
-      title = `${arch.verb} ${towerObj.name} on ${isl.name}`;
+      let title;
+      if (i === 0 && s === 0 && v === 0) {
+        title = 'Ignite Solace North';
+      } else if (v === 0) {
+        title = `${arch.verb} ${towerObj.name} on ${isl.name}`;
+      } else {
+        title = `${arch.verb} Deep ${towerObj.name} (${arch.rewardBase} II) on ${isl.name}`;
+      }
+
+      const desc = `${arch.action} at ${towerObj.name} on ${isl.name} (Variant ${v + 1}).`;
+
+      QUESTS.push({
+        id,
+        title,
+        island: i,
+        tower,
+        reward,
+        desc,
+        chapter,
+        kind: arch.key,
+        coins
+      });
     }
-
-    const desc = `${arch.action} at ${towerObj.name} on ${isl.name}.`;
-
-    QUESTS.push({
-      id,
-      title,
-      island: i,
-      tower,
-      reward,
-      desc,
-      chapter,
-      kind: arch.key,
-      coins
-    });
   }
 }
 
@@ -191,4 +196,82 @@ export const NPCS = [
   { name: 'Zephyra', island: 9, role: 'Pilot', line: 'The sky bridges are our only salvation.' },
   { name: 'Misty', island: 10, role: 'Weaver', line: 'We spin fog into gossamer wings.' },
   { name: 'Gale', island: 11, role: 'Storm Master', line: 'Welcome to the eye of the eternal storm.' }
+];
+
+export const FACTIONS = [
+  { name: 'Order of the Zephyr', color: '#38bdf8', homeIsland: 'Isle of Solace', standingReward: 'Zephyr Crest' },
+  { name: 'Ashen Syndicate', color: '#e0533c', homeIsland: 'Emberpeak Crag', standingReward: 'Magma Core' },
+  { name: 'Frostguard Vanguard', color: '#a8dadc', homeIsland: 'Frostveil Plateau', standingReward: 'Glacial Prism' },
+  { name: 'Duskveil Brotherhood', color: '#9b5de5', homeIsland: 'Zephyr Reach', standingReward: 'Astral Latch' },
+  { name: 'Coral Tide Coalition', color: '#ff6b6b', homeIsland: 'Coral Atoll', standingReward: 'Abyssal Pearl' },
+  { name: 'Stormhold Sovereignty', color: '#4a5568', homeIsland: 'Stormhold Bastion', standingReward: 'Tempest Bolt' }
+];
+
+export const WEATHER_ROUTES = [
+  { name: 'Solace-Ember Windway', from: 'solace', to: 'emberpeak', weather: 'Thermal updraft', bonus: '+20% Speed' },
+  { name: 'Ember-Frost Gale', from: 'emberpeak', to: 'frostveil', weather: 'Frost squall', bonus: '+15% Fuel' },
+  { name: 'Frost-Zephyr Drift', from: 'frostveil', to: 'zephyr', weather: 'Boreal breeze', bonus: '+25% Lift' },
+  { name: 'Zephyr-Coral Stream', from: 'zephyr', to: 'coralreef', weather: 'Tidal current', bonus: '+20% Coins' },
+  { name: 'Coral-Storm Jet', from: 'coralreef', to: 'stormhold', weather: 'Electric shear', bonus: '+30% Speed' },
+  { name: 'Storm-Verdant Current', from: 'stormhold', to: 'verdant', weather: 'Sylvan gust', bonus: '+15% Repair' },
+  { name: 'Verdant-Obsidian Draft', from: 'verdant', to: 'obsidian', weather: 'Thermal surge', bonus: '+20% Speed' },
+  { name: 'Obsidian-Aurora Beam', from: 'obsidian', to: 'aurora', weather: 'Aurora shimmer', bonus: '+25% XP' },
+  { name: 'Aurora-Aether Pipeline', from: 'aurora', to: 'aether', weather: 'Celestial hum', bonus: '+35% Power' },
+  { name: 'Aether-Sunken Wave', from: 'aether', to: 'sunken', weather: 'Mist shroud', bonus: '+20% Stealth' },
+  { name: 'Sunken-Cyclone Eye', from: 'sunken', to: 'cyclone', weather: 'Vortex spin', bonus: '+40% Speed' },
+  { name: 'Cyclone-Solace Circuit', from: 'cyclone', to: 'solace', weather: 'Gale highway', bonus: '+30% Lift' },
+  { name: 'Solace-Zephyr Link', from: 'solace', to: 'zephyr', weather: 'Gentle draft', bonus: '+10% Coins' },
+  { name: 'Ember-Coral Arc', from: 'emberpeak', to: 'coralreef', weather: 'Magma haze', bonus: '+15% Power' },
+  { name: 'Frost-Storm Path', from: 'frostveil', to: 'stormhold', weather: 'Blizzard front', bonus: '+25% Shield' },
+  { name: 'Zephyr-Verdant Way', from: 'zephyr', to: 'verdant', weather: 'Canopy breeze', bonus: '+15% Speed' },
+  { name: 'Coral-Obsidian Run', from: 'coralreef', to: 'obsidian', weather: 'Tidal thermal', bonus: '+20% Coins' },
+  { name: 'Storm-Aurora Channel', from: 'stormhold', to: 'aurora', weather: 'Lightning pulse', bonus: '+30% Power' },
+  { name: 'Verdant-Aether Route', from: 'verdant', to: 'aether', weather: 'High sky stream', bonus: '+35% Lift' },
+  { name: 'Obsidian-Sunken Passage', from: 'obsidian', to: 'sunken', weather: 'Basalt fog', bonus: '+15% Stealth' },
+  { name: 'Aurora-Cyclone Axis', from: 'aurora', to: 'cyclone', weather: 'Vortex beam', bonus: '+40% Power' },
+  { name: 'Aether-Solace Highway', from: 'aether', to: 'solace', weather: 'Zenith current', bonus: '+25% Speed' },
+  { name: 'Sunken-Ember Fluvial', from: 'sunken', to: 'emberpeak', weather: 'Warm mist', bonus: '+20% Repair' },
+  { name: 'Cyclone-Frost Current', from: 'cyclone', to: 'frostveil', weather: 'Ice vortex', bonus: '+30% Shield' }
+];
+
+export const CRAFTING = [];
+for (let i = 0; i < 36; i++) {
+  const mat1 = BIOME_MATERIALS[i % BIOME_MATERIALS.length][i % 12];
+  const mat2 = BIOME_MATERIALS[(i + 1) % BIOME_MATERIALS.length][(i + 3) % 12];
+  const arch = ARCHETYPES[i % ARCHETYPES.length];
+  CRAFTING.push({
+    name: `${mat1} ${arch.rewardBase} Mk${(i % 3) + 1}`,
+    materials: [mat1, mat2],
+    result: `${mat1}-${mat2} Composite ${arch.rewardBase}`
+  });
+}
+
+export const COLLECTIBLES = [];
+const RARITIES = ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary', 'Mythic'];
+for (let i = 0; i < ISLANDS.length; i++) {
+  const isl = ISLANDS[i];
+  for (let r = 0; r < 6; r++) {
+    const mat = BIOME_MATERIALS[isl.biome][(r * 2) % BIOME_MATERIALS[isl.biome].length];
+    const relicNum = i * 6 + r + 1;
+    COLLECTIBLES.push({
+      name: `${mat} Relic #${relicNum}`,
+      island: isl.name,
+      rarity: RARITIES[r]
+    });
+  }
+}
+
+export const BOSSES = [
+  { name: 'Solace Guardian Zephyros', island: 'Isle of Solace', mechanic: 'Wind Gust Barrier' },
+  { name: 'Ember Titan Ignis', island: 'Emberpeak Crag', mechanic: 'Magma Eruption Waves' },
+  { name: 'Frost Colossus Borealis', island: 'Frostveil Plateau', mechanic: 'Blizzard Freeze Aura' },
+  { name: 'Dusk Phantom Vespera', island: 'Zephyr Reach', mechanic: 'Shadow Mirror Clones' },
+  { name: 'Coral Leviathan Abysso', island: 'Coral Atoll', mechanic: 'Tidal Wave Crush' },
+  { name: 'Storm Overlord Fulgur', island: 'Stormhold Bastion', mechanic: 'Chain Lightning Strikes' },
+  { name: 'Sylvan Dryad Verdis', island: 'Verdant Hollow', mechanic: 'Root Entanglement' },
+  { name: 'Obsidian Monarch Basalt', island: 'Obsidian Spire', mechanic: 'Basalt Pillar Slam' },
+  { name: 'Aurora Spirit Borealis', island: 'Aurora Chasm', mechanic: 'Prism Laser Beams' },
+  { name: 'Aether Overlord Zenith', island: 'Aetheria Prime', mechanic: 'Gravity Well Pulses' },
+  { name: 'Sunken Siren Nebula', island: 'Sunken Cloud', mechanic: 'Fog Blindness Veil' },
+  { name: 'Cyclone Vortex Apex', island: 'Cyclone Eye', mechanic: 'Hurricane Singularity' }
 ];

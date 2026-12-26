@@ -1,4 +1,4 @@
-import { TITLE, WORLD, ISLANDS, TOWERS, LANDMARKS, QUESTS, VEHICLES, NPCS, BIOMES, QUEST_KINDS } from './config.js';
+import { TITLE, WORLD, ISLANDS, TOWERS, LANDMARKS, QUESTS, VEHICLES, NPCS, BIOMES, QUEST_KINDS, FACTIONS, WEATHER_ROUTES, CRAFTING, COLLECTIBLES, BOSSES } from './config.js';
 import { bridgesOpen, towersLit, islandsRaised, currentQuest } from './world.js';
 
 function hash(n) {
@@ -14,7 +14,6 @@ function getTowerPos(tower) {
 function processAndDrawLabels(ctx, labelRequests, camX, camY, scale, W, H) {
   if (!labelRequests || labelRequests.length === 0) return;
 
-  // Sort by priority (1: quest, 2: island, 3: landmark, 4: npc)
   labelRequests.sort((a, b) => a.priority - b.priority);
 
   const placedBoxes = [];
@@ -22,8 +21,8 @@ function processAndDrawLabels(ctx, labelRequests, camX, camY, scale, W, H) {
 
   const margin = 15;
   const topHUDHeight = 85;
-  const qRect = { x: 20, y: H - 190, w: 360, h: 160 };
-  const mRect = { x: W - 300, y: H - 220, w: 280, h: 200 };
+  const qRect = { x: 20, y: H - 180, w: 340, h: 150 };
+  const mRect = { x: W - 280, y: H - 200, w: 260, h: 180 };
 
   function boxRectIntersect(b1, b2) {
     return !(b1.x + b1.w <= b2.x || b1.x >= b2.x + b2.w || b1.y + b1.h <= b2.y || b1.y >= b2.y + b2.h);
@@ -72,12 +71,10 @@ function processAndDrawLabels(ctx, labelRequests, camX, camY, scale, W, H) {
 
     const candidates = [
       { x: anchorX - w / 2, y: anchorY - h / 2 },
-      { x: anchorX - w / 2, y: anchorY - h - 14 },
-      { x: anchorX - w / 2, y: anchorY + 14 },
-      { x: anchorX - w - 14, y: anchorY - h / 2 },
-      { x: anchorX + 14, y: anchorY - h / 2 },
-      { x: anchorX - w / 2, y: anchorY - h * 2 - 20 },
-      { x: anchorX - w / 2, y: anchorY + h * 2 + 20 }
+      { x: anchorX - w / 2, y: anchorY - h - 12 },
+      { x: anchorX - w / 2, y: anchorY + 12 },
+      { x: anchorX - w - 12, y: anchorY - h / 2 },
+      { x: anchorX + 12, y: anchorY - h / 2 }
     ];
 
     let chosenBox = null;
@@ -121,7 +118,7 @@ function processAndDrawLabels(ctx, labelRequests, camX, camY, scale, W, H) {
   for (const item of placedLabels) {
     const { req, box, anchorX, anchorY, shiftDist } = item;
 
-    if (shiftDist > 24) {
+    if (shiftDist > 20) {
       const edgeX = Math.max(box.x, Math.min(anchorX, box.x + box.w));
       const edgeY = Math.max(box.y, Math.min(anchorY, box.y + box.h));
       ctx.save();
@@ -137,7 +134,7 @@ function processAndDrawLabels(ctx, labelRequests, camX, camY, scale, W, H) {
     if (req.style === 'pill') {
       ctx.save();
       ctx.font = `bold ${req.fontSize}px sans-serif`;
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
       ctx.strokeStyle = req.accent;
       ctx.lineWidth = 2;
       ctx.beginPath();
@@ -154,7 +151,7 @@ function processAndDrawLabels(ctx, labelRequests, camX, camY, scale, W, H) {
       ctx.save();
       ctx.font = (req.type === 'quest' ? 'bold ' : '') + `${req.fontSize}px sans-serif`;
       ctx.fillStyle = req.accent;
-      ctx.strokeStyle = 'rgba(0, 0, 0, 0.8)';
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.85)';
       ctx.lineWidth = 3;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
@@ -167,7 +164,6 @@ function processAndDrawLabels(ctx, labelRequests, camX, camY, scale, W, H) {
   }
 }
 
-// Precompute nearest neighbor island pairs for bridge capping
 const ISLAND_NEIGHBORS = ISLANDS.map((isl, i) => {
   const sorted = ISLANDS.map((other, j) => ({
     j,
@@ -179,47 +175,45 @@ const ISLAND_NEIGHBORS = ISLANDS.map((isl, i) => {
 export function draw(ctx, state, W, H) {
   const labelRequests = [];
 
-  // 1. BRIGHTER DAWN SKY GRADIENT & DETERMINISTIC STARS
+  // Sky gradient & stars
   const skyGrad = ctx.createLinearGradient(0, 0, 0, H);
-  skyGrad.addColorStop(0, '#0a0d2e');     // Deep indigo top
-  skyGrad.addColorStop(0.3, '#10647c');   // Teal mid
-  skyGrad.addColorStop(0.55, '#3b254a');  // Dusk transition
-  skyGrad.addColorStop(0.62, '#e07a36');  // Warm amber band around 62 percent height
-  skyGrad.addColorStop(1, '#9a450b');     // Horizon warm
+  skyGrad.addColorStop(0, '#0a0d2e');
+  skyGrad.addColorStop(0.3, '#10647c');
+  skyGrad.addColorStop(0.5, '#4a284e');
+  skyGrad.addColorStop(0.58, '#e07a36');
+  skyGrad.addColorStop(1, '#9a450b');
   ctx.fillStyle = skyGrad;
   ctx.fillRect(0, 0, W, H);
 
-  // Deterministic stars in upper sky (y < H * 0.4)
-  for (let s = 0; s < 60; s++) {
+  for (let s = 0; s < 50; s++) {
     const sx = (hash(s * 13.1) * W);
-    const sy = (hash(s * 17.3) * (H * 0.4));
-    const starAlpha = Math.max(0, 1 - (sy / (H * 0.4))) * (0.3 + 0.7 * hash(s * 23.5));
+    const sy = (hash(s * 17.3) * (H * 0.42));
+    const starAlpha = Math.max(0, 1 - (sy / (H * 0.42))) * (0.3 + 0.7 * hash(s * 23.5));
     const twinkle = 0.5 + 0.5 * Math.sin(state.time * 2 + s * 5);
     ctx.fillStyle = `rgba(255, 255, 255, ${starAlpha * twinkle})`;
-    const sSize = hash(s * 31.7) > 0.75 ? 2 : 1;
+    const sSize = hash(s * 31.7) > 0.8 ? 2 : 1;
     ctx.fillRect(sx, sy, sSize, sSize);
   }
 
-  // Large low sun disc with glow at horizon right of center
+  // Dawn horizon sun disc at about 45% height (H * 0.45)
   const sunX = W * 0.72;
-  const sunY = H * 0.60;
-  const sunGlow = ctx.createRadialGradient(sunX, sunY, 10, sunX, sunY, 320);
-  sunGlow.addColorStop(0, 'rgba(255, 245, 180, 0.95)');
-  sunGlow.addColorStop(0.3, 'rgba(245, 158, 11, 0.5)');
+  const sunY = H * 0.45;
+  const sunGlow = ctx.createRadialGradient(sunX, sunY, 5, sunX, sunY, 280);
+  sunGlow.addColorStop(0, 'rgba(255, 245, 190, 0.95)');
+  sunGlow.addColorStop(0.4, 'rgba(245, 158, 11, 0.5)');
   sunGlow.addColorStop(1, 'rgba(217, 119, 6, 0)');
   ctx.fillStyle = sunGlow;
   ctx.beginPath();
-  ctx.arc(sunX, sunY, 320, 0, Math.PI * 2);
+  ctx.arc(sunX, sunY, 280, 0, Math.PI * 2);
   ctx.fill();
 
-  ctx.fillStyle = '#fffdf0';
+  ctx.fillStyle = '#fffef0';
   ctx.beginPath();
-  ctx.arc(sunX, sunY, 45, 0, Math.PI * 2);
+  ctx.arc(sunX, sunY, 40, 0, Math.PI * 2);
   ctx.fill();
 
   const camX = state.player.x;
 
-  // Helper for drawing seamless parallax floating-island silhouette ranges
   function drawFloatingIslandSilhouetteRange(ctx, camX, factor, baselineY, scaleH, colorTop, colorBase, seedOffset) {
     ctx.fillStyle = colorTop;
     ctx.beginPath();
@@ -230,14 +224,14 @@ export function draw(ctx, state, W, H) {
       const offsetX = wrap * wrapWidth - shift;
       for (let x = 0; x <= wrapWidth; x += 30) {
         const wx = x + camX * factor + seedOffset;
-        const topH = Math.sin(wx * 0.003) * 22 + Math.cos(wx * 0.007) * 14;
+        const topH = Math.sin(wx * 0.003) * 18 + Math.cos(wx * 0.007) * 10;
         const py = baselineY - topH;
         if (x === 0 && wrap === -1) ctx.moveTo(offsetX + x, py);
         else ctx.lineTo(offsetX + x, py);
       }
       for (let x = wrapWidth; x >= 0; x -= 30) {
         const wx = x + camX * factor + seedOffset;
-        const bottomH = baselineY + scaleH + Math.sin(wx * 0.004) * 15;
+        const bottomH = baselineY + scaleH + Math.sin(wx * 0.004) * 12;
         ctx.lineTo(offsetX + x, bottomH);
       }
     }
@@ -245,100 +239,79 @@ export function draw(ctx, state, W, H) {
     ctx.fill();
   }
 
-  // Three parallax silhouette ranges of floating-island shapes with tiny lit tower windows
-  drawFloatingIslandSilhouetteRange(ctx, camX, 0.04, H * 0.44, 50, 'rgba(55, 71, 98, 0.75)', 'rgba(30, 41, 59, 0.75)', 100);
-  drawFloatingIslandSilhouetteRange(ctx, camX, 0.10, H * 0.51, 60, 'rgba(30, 41, 59, 0.9)', 'rgba(15, 23, 42, 0.9)', 500);
+  drawFloatingIslandSilhouetteRange(ctx, camX, 0.04, H * 0.46, 45, 'rgba(55, 71, 98, 0.8)', 'rgba(30, 41, 59, 0.8)', 100);
+  drawFloatingIslandSilhouetteRange(ctx, camX, 0.10, H * 0.50, 50, 'rgba(30, 41, 59, 0.9)', 'rgba(15, 23, 42, 0.9)', 500);
 
-  // Tiny lit tower windows on mid range
-  for (let x = -100; x <= W + 100; x += 90) {
+  // Distant silhouettes with lit windows (no background ellipses wider than 160px)
+  for (let x = -100; x <= W + 100; x += 100) {
     const shift2 = (camX * 0.10) % (W + 200);
-    const renderX = x - (shift2 % 90);
+    const renderX = x - (shift2 % 100);
     if (renderX >= -50 && renderX <= W + 50) {
       const wx = renderX + camX * 0.10 + 500;
-      const topH = Math.sin(wx * 0.003) * 22 + Math.cos(wx * 0.007) * 14;
-      const baseY = H * 0.51 - topH;
+      const topH = Math.sin(wx * 0.003) * 18 + Math.cos(wx * 0.007) * 10;
+      const baseY = H * 0.50 - topH;
       if (Math.sin(wx * 0.015) > 0.2) {
         ctx.fillStyle = '#1e293b';
-        ctx.fillRect(renderX - 5, baseY - 24, 10, 24);
+        ctx.fillRect(renderX - 4, baseY - 20, 8, 20);
         ctx.fillStyle = '#fde047';
-        ctx.fillRect(renderX - 2, baseY - 16, 4, 6);
+        ctx.fillRect(renderX - 1.5, baseY - 14, 3, 5);
       }
     }
   }
 
-  drawFloatingIslandSilhouetteRange(ctx, camX, 0.18, H * 0.57, 70, 'rgba(15, 23, 42, 0.98)', 'rgba(10, 14, 25, 0.98)', 900);
+  drawFloatingIslandSilhouetteRange(ctx, camX, 0.18, H * 0.53, 55, 'rgba(15, 23, 42, 0.98)', 'rgba(10, 14, 25, 0.98)', 900);
 
-  // 2. CLOUD SEA FILLING LOWER FRAME
-  const cloudSeaGrad = ctx.createLinearGradient(0, H * 0.54, 0, H);
-  cloudSeaGrad.addColorStop(0, 'rgba(40, 55, 80, 0.95)');
-  cloudSeaGrad.addColorStop(0.25, 'rgba(25, 35, 55, 0.98)');
-  cloudSeaGrad.addColorStop(0.7, 'rgba(15, 22, 38, 1.0)');
-  cloudSeaGrad.addColorStop(1, 'rgba(8, 12, 22, 1.0)');
+  // Lower cloud sea of many small warm puffs (width at most 140px, alpha at most 0.35) with shimmer streaks
+  const cloudSeaGrad = ctx.createLinearGradient(0, H * 0.52, 0, H);
+  cloudSeaGrad.addColorStop(0, 'rgba(50, 65, 90, 0.85)');
+  cloudSeaGrad.addColorStop(0.3, 'rgba(30, 42, 62, 0.9)');
+  cloudSeaGrad.addColorStop(0.7, 'rgba(18, 26, 42, 0.95)');
+  cloudSeaGrad.addColorStop(1, 'rgba(10, 14, 24, 1.0)');
   ctx.fillStyle = cloudSeaGrad;
-  ctx.fillRect(0, H * 0.54, W, H * 0.46);
+  ctx.fillRect(0, H * 0.52, W, H * 0.48);
 
-  // Layered soft cloud banks with lit tops and shadowed bellies
-  for (let cb = 0; cb < 14; cb++) {
-    const cx = (cb * 320 + state.time * 12 + hash(cb * 19) * 200) % (W + 400) - 200;
-    const cy = H * 0.56 + (cb * 32) % (H * 0.38);
-    const cWidth = 280 + hash(cb * 31) * 180;
-    const cHeight = 65 + hash(cb * 43) * 45;
+  for (let cb = 0; cb < 16; cb++) {
+    const cx = (cb * 300 + state.time * 6 + hash(cb * 19) * 200) % (W + 300) - 150;
+    const cy = H * 0.54 + (cb * 28) % (H * 0.38);
+    const cWidth = 60 + hash(cb * 31) * 80; // at most 140px
+    const cHeight = 20 + hash(cb * 43) * 15;
 
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
-    ctx.beginPath();
-    ctx.ellipse(cx, cy + cHeight * 0.3, cWidth * 0.5, cHeight * 0.5, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    const cloudTopGrad = ctx.createRadialGradient(cx, cy, 10, cx, cy, cWidth * 0.5);
-    cloudTopGrad.addColorStop(0, 'rgba(255, 255, 255, 0.9)');
-    cloudTopGrad.addColorStop(0.4, 'rgba(220, 230, 245, 0.55)');
-    cloudTopGrad.addColorStop(1, 'rgba(180, 200, 220, 0)');
+    const cloudTopGrad = ctx.createRadialGradient(cx, cy, 2, cx, cy, cWidth * 0.45);
+    cloudTopGrad.addColorStop(0, 'rgba(235, 245, 255, 0.35)'); // alpha at most 0.35
+    cloudTopGrad.addColorStop(0.6, 'rgba(190, 210, 235, 0.2)');
+    cloudTopGrad.addColorStop(1, 'rgba(150, 175, 200, 0)');
     ctx.fillStyle = cloudTopGrad;
     ctx.beginPath();
-    ctx.ellipse(cx, cy, cWidth * 0.5, cHeight * 0.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(cx, cy, cWidth * 0.45, cHeight * 0.45, 0, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  // Sun reflection path
-  const reflGrad = ctx.createLinearGradient(sunX - 160, H * 0.54, sunX + 160, H);
-  reflGrad.addColorStop(0, 'rgba(255, 215, 120, 0.5)');
-  reflGrad.addColorStop(0.4, 'rgba(255, 235, 160, 0.3)');
-  reflGrad.addColorStop(1, 'rgba(255, 200, 100, 0)');
-  ctx.fillStyle = reflGrad;
-  ctx.beginPath();
-  ctx.moveTo(sunX - 180, H * 0.54);
-  ctx.lineTo(sunX + 180, H * 0.54);
-  ctx.lineTo(sunX + 320, H);
-  ctx.lineTo(sunX - 320, H);
-  ctx.closePath();
-  ctx.fill();
-
-  // Horizontal shimmer streaks
-  ctx.strokeStyle = 'rgba(255, 230, 170, 0.35)';
-  ctx.lineWidth = 2;
-  for (let y = H * 0.58; y < H; y += 14) {
-    const waveShift = Math.sin(state.time * 2.5 + y * 0.12) * 25;
+  // Shimmer streaks on cloud sea
+  ctx.strokeStyle = 'rgba(255, 235, 180, 0.3)';
+  ctx.lineWidth = 1;
+  for (let sStr = 0; sStr < 10; sStr++) {
+    const sx = (sStr * 140 + state.time * 15 + hash(sStr * 29) * 100) % W;
+    const sy = H * 0.56 + (sStr * 35) % (H * 0.35);
     ctx.beginPath();
-    ctx.moveTo(sunX - 220 + waveShift, y);
-    ctx.lineTo(sunX + 220 + waveShift, y);
+    ctx.moveTo(sx, sy);
+    ctx.lineTo(sx + 50 + hash(sStr * 37) * 40, sy);
     ctx.stroke();
   }
 
-  // Parallax Clouds (Background)
-  if (state.clouds) {
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.1)';
-    for (const c of state.clouds) {
-      const cx = (c.x - state.player.x * 0.2) % (WORLD.w + 400) - 200;
-      const cy = c.y * 0.5 + Math.sin(state.time * 0.1 + c.x) * 10;
-      ctx.beginPath();
-      ctx.arc(cx, cy, c.s, 0, Math.PI * 2);
-      ctx.arc(cx + c.s * 0.6, cy - c.s * 0.3, c.s * 0.7, 0, Math.PI * 2);
-      ctx.arc(cx + c.s * 1.2, cy, c.s * 0.8, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
+  const reflGrad = ctx.createLinearGradient(sunX - 140, H * 0.52, sunX + 140, H);
+  reflGrad.addColorStop(0, 'rgba(255, 220, 130, 0.3)');
+  reflGrad.addColorStop(0.5, 'rgba(255, 240, 170, 0.15)');
+  reflGrad.addColorStop(1, 'rgba(255, 200, 100, 0)');
+  ctx.fillStyle = reflGrad;
+  ctx.beginPath();
+  ctx.moveTo(sunX - 140, H * 0.52);
+  ctx.lineTo(sunX + 140, H * 0.52);
+  ctx.lineTo(sunX + 260, H);
+  ctx.lineTo(sunX - 260, H);
+  ctx.closePath();
+  ctx.fill();
 
-  // 4. CAMERA TRANSFORM (Zoomed out to viewWidth 2650)
+  // Camera transform
   ctx.save();
   const viewW = 2650;
   const scale = W / viewW;
@@ -348,24 +321,57 @@ export function draw(ctx, state, W, H) {
   ctx.scale(scale, scale);
   ctx.translate(-camX, -camY);
 
-  // Soft contact shadow on cloud sea under each island
+  // Contact shadow under each island
   for (let i = 0; i < ISLANDS.length; i++) {
     const isl = ISLANDS[i];
     const liftVal = state.lift ? state.lift[i] : 0;
-    const shadowAlpha = 0.4 + liftVal * 0.3;
-    const shadowScale = 1.2 + liftVal * 0.2;
-    ctx.fillStyle = `rgba(5, 8, 16, ${shadowAlpha})`;
+    const shadowAlpha = 0.5 + liftVal * 0.3;
+    ctx.fillStyle = `rgba(2, 5, 12, ${shadowAlpha})`;
     ctx.beginPath();
-    ctx.ellipse(isl.x + 30, isl.y + 80, isl.r * shadowScale, isl.r * 0.55, 0, 0, Math.PI * 2);
+    ctx.ellipse(isl.x + 15, isl.y + 70, isl.r * 1.15, isl.r * 0.5, 0, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  // 1. WIND BRIDGES: Capped to nearest-neighbour links per island, raised islands, curved arcs bowing upward, deck ticks, soft glow, animated flowing dashes for current quest route, unopened faint dotted near player.
+  // Weather route arcs
+  for (let wr = 0; wr < WEATHER_ROUTES.length; wr++) {
+    const route = WEATHER_ROUTES[wr];
+    const fromIsl = ISLANDS.find(isl => isl.id === route.from);
+    const toIsl = ISLANDS.find(isl => isl.id === route.to);
+    if (!fromIsl || !toIsl) continue;
+
+    const mx = (fromIsl.x + toIsl.x) * 0.5;
+    const my = (fromIsl.y + toIsl.y) * 0.5 - 100 - (wr % 3) * 25;
+
+    const routeColors = ['#38bdf8', '#facc15', '#f43f5e', '#a855f7', '#10b981', '#fb923c'];
+    const rColor = routeColors[wr % routeColors.length];
+
+    ctx.save();
+    ctx.strokeStyle = rColor;
+    ctx.lineWidth = 2.5;
+    ctx.setLineDash([8, 6]);
+    ctx.beginPath();
+    ctx.moveTo(fromIsl.x, fromIsl.y);
+    ctx.quadraticCurveTo(mx, my, toIsl.x, toIsl.y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+
+    const glyphs = ['⚡', '❄', '🌊', '💨', '🌀', '☀️', '🔥', '✨'];
+    const gIcon = glyphs[wr % glyphs.length];
+    ctx.save();
+    ctx.font = '16px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(gIcon, mx, my);
+    ctx.restore();
+  }
+
+  // Wind bridges
   const cq = currentQuest(state);
   for (let i = 0; i < ISLANDS.length; i++) {
     const neighbors = ISLAND_NEIGHBORS[i];
     for (const j of neighbors) {
-      if (j <= i) continue; // avoid duplicate pairs
+      if (j <= i) continue;
       const tA = TOWERS[i * 2];
       const tB = TOWERS[j * 2];
       const posA = getTowerPos(tA);
@@ -382,20 +388,16 @@ export function draw(ctx, state, W, H) {
       if (!isRaisedPair && !isQuestBridge && !nearPlayer) continue;
 
       const midX = (posA.x + posB.x) * 0.5;
-      const midY = (posA.y + posB.y) * 0.5 - 70 - Math.abs(posA.x - posB.x) * 0.04; // bowing upward
+      const midY = (posA.y + posB.y) * 0.5 - 60 - Math.abs(posA.x - posB.x) * 0.04;
 
       ctx.save();
       if (isQuestBridge) {
-        // Bold, bright, animated with flowing dashes
         ctx.strokeStyle = 'rgba(250, 204, 21, 0.95)';
-        ctx.lineWidth = 5.5;
+        ctx.lineWidth = 6;
         ctx.setLineDash([14, 10]);
         ctx.lineDashOffset = -state.time * 60;
-
-        // Soft glow
         ctx.shadowColor = '#facc15';
-        ctx.shadowBlur = 15;
-
+        ctx.shadowBlur = 16;
         ctx.beginPath();
         ctx.moveTo(posA.x, posA.y);
         ctx.quadraticCurveTo(midX, midY, posB.x, posB.y);
@@ -403,23 +405,20 @@ export function draw(ctx, state, W, H) {
         ctx.setLineDash([]);
         ctx.shadowBlur = 0;
       } else if (isRaisedPair) {
-        // Soft glow bridge between raised islands
-        ctx.strokeStyle = 'rgba(56, 189, 248, 0.8)';
-        ctx.lineWidth = 4;
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.85)';
+        ctx.lineWidth = 4.5;
         ctx.beginPath();
         ctx.moveTo(posA.x, posA.y);
         ctx.quadraticCurveTo(midX, midY, posB.x, posB.y);
         ctx.stroke();
 
-        // Inner highlight
         ctx.strokeStyle = 'rgba(255, 255, 255, 0.95)';
-        ctx.lineWidth = 1.5;
+        ctx.lineWidth = 2;
         ctx.beginPath();
         ctx.moveTo(posA.x, posA.y);
         ctx.quadraticCurveTo(midX, midY, posB.x, posB.y);
         ctx.stroke();
       } else {
-        // Unopened bridges faint dotted only near player island
         ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
         ctx.lineWidth = 1.5;
         ctx.setLineDash([4, 8]);
@@ -429,41 +428,11 @@ export function draw(ctx, state, W, H) {
         ctx.stroke();
         ctx.setLineDash([]);
       }
-
-      // Deck ticks along the curve
-      if (isRaisedPair || isQuestBridge) {
-        ctx.strokeStyle = isQuestBridge ? 'rgba(255, 255, 255, 0.9)' : 'rgba(255, 255, 255, 0.55)';
-        ctx.lineWidth = 1.5;
-        for (let tStep = 0.2; tStep <= 0.8; tStep += 0.2) {
-          const bx = (1 - tStep)**2 * posA.x + 2 * (1 - tStep) * tStep * midX + tStep**2 * posB.x;
-          const by = (1 - tStep)**2 * posA.y + 2 * (1 - tStep) * tStep * midY + tStep**2 * posB.y;
-          ctx.beginPath();
-          ctx.moveTo(bx, by - 5);
-          ctx.lineTo(bx, by + 5);
-          ctx.stroke();
-        }
-      }
       ctx.restore();
     }
   }
 
-  // Bridge pulse animation when tower is lit
-  for (const tower of TOWERS) {
-    const isLit = state.lit && state.lit.has(tower.id);
-    if (state.bridgePulse > 0 && isLit) {
-      const tPos = getTowerPos(tower);
-      const pulseR = (1 - state.bridgePulse) * 450;
-      ctx.save();
-      ctx.strokeStyle = `rgba(255, 220, 100, ${state.bridgePulse})`;
-      ctx.lineWidth = 3.5;
-      ctx.beginPath();
-      ctx.arc(tPos.x, tPos.y, pulseR, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.restore();
-    }
-  }
-
-  // 2. TOWER HOOK MOMENT & BEACONS
+  // Towers & Beacons
   for (const tower of TOWERS) {
     const tPos = getTowerPos(tower);
     const isLit = state.lit && state.lit.has(tower.id);
@@ -472,72 +441,60 @@ export function draw(ctx, state, W, H) {
     ctx.save();
     ctx.translate(tPos.x, tPos.y);
 
-    // Tower base structure
     ctx.fillStyle = '#334155';
     ctx.beginPath();
-    ctx.moveTo(-18, 28);
-    ctx.lineTo(-9, -44);
-    ctx.lineTo(9, -44);
-    ctx.lineTo(18, 28);
+    ctx.moveTo(-16, 24);
+    ctx.lineTo(-8, -40);
+    ctx.lineTo(8, -40);
+    ctx.lineTo(16, 24);
     ctx.closePath();
     ctx.fill();
 
     if (isLit) {
-      // Tall vertical light beam
-      const beamH = isQuestTarget ? 1100 : 850;
-      const beamW = isQuestTarget ? 90 : 50;
-      const beamGrad = ctx.createLinearGradient(0, -44, 0, -beamH);
+      const beamH = isQuestTarget ? 1000 : 750;
+      const beamW = isQuestTarget ? 80 : 45;
+      const beamGrad = ctx.createLinearGradient(0, -40, 0, -beamH);
       beamGrad.addColorStop(0, isQuestTarget ? 'rgba(255, 240, 100, 0.85)' : 'rgba(255, 220, 100, 0.6)');
       beamGrad.addColorStop(1, 'rgba(255, 220, 100, 0)');
       ctx.fillStyle = beamGrad;
       ctx.beginPath();
-      ctx.moveTo(-beamW * 0.3, -44);
-      ctx.lineTo(beamW * 0.3, -44);
+      ctx.moveTo(-beamW * 0.3, -40);
+      ctx.lineTo(beamW * 0.3, -40);
       ctx.lineTo(beamW, -beamH);
       ctx.lineTo(-beamW, -beamH);
       ctx.closePath();
       ctx.fill();
 
-      // Expanding rings at base
-      const ringPhase = (state.time * 2 + tower.id * 0.5) % 2;
-      const ringR = ringPhase * 70;
-      const ringAlpha = Math.max(0, 1 - ringPhase * 0.5);
-      ctx.strokeStyle = `rgba(250, 204, 21, ${ringAlpha})`;
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.arc(0, 20, ringR, 0, Math.PI * 2);
-      ctx.stroke();
-
-      // Glowing crown at top
-      const crownGlow = ctx.createRadialGradient(0, -50, 2, 0, -50, 55);
+      const crownGlow = ctx.createRadialGradient(0, -45, 2, 0, -45, 50);
       crownGlow.addColorStop(0, 'rgba(255, 245, 150, 0.95)');
       crownGlow.addColorStop(0.5, 'rgba(250, 204, 21, 0.6)');
       crownGlow.addColorStop(1, 'rgba(255, 140, 0, 0)');
       ctx.fillStyle = crownGlow;
       ctx.beginPath();
-      ctx.arc(0, -50, 55, 0, Math.PI * 2);
+      ctx.arc(0, -45, 50, 0, Math.PI * 2);
       ctx.fill();
 
       ctx.fillStyle = '#ffffff';
       ctx.beginPath();
-      ctx.arc(0, -50, 14, 0, Math.PI * 2);
+      ctx.arc(0, -45, 12, 0, Math.PI * 2);
       ctx.fill();
     } else {
       ctx.fillStyle = '#64748b';
       ctx.beginPath();
-      ctx.arc(0, -44, 11, 0, Math.PI * 2);
+      ctx.arc(0, -40, 10, 0, Math.PI * 2);
       ctx.fill();
     }
 
     ctx.restore();
   }
 
-  // ISLAND BODIES WITH REAL FORM & RISING EDGE GLOW
+  // Island bodies: compressed top surface vertically about 0.5 scale, tapered rocky cliff underside narrowing to a point 80-130px below center with strata and hanging crystals, rim light; towers/trees/houses stand vertically from top.
   for (let i = 0; i < ISLANDS.length; i++) {
     const isl = ISLANDS[i];
     const biome = BIOMES[isl.biome] || BIOMES[0];
+    const faction = FACTIONS[i % FACTIONS.length];
     const liftVal = state.lift ? state.lift[i] : 0;
-    const liftPx = liftVal * 160;
+    const liftPx = liftVal * 140;
 
     const distToPlayer = Math.hypot(state.player.x - isl.x, state.player.y - isl.y);
     const desaturateFactor = Math.min(1, distToPlayer / 2500);
@@ -546,21 +503,20 @@ export function draw(ctx, state, W, H) {
     const basePoints = [];
     for (let p = 0; p < nPoints; p++) {
       const angle = (p / nPoints) * Math.PI * 2;
-      const wobble = 1 + (hash(i * 73.1 + p * 19.3) * 0.28 - 0.14);
+      const wobble = 1 + (hash(i * 73.1 + p * 19.3) * 0.24 - 0.12);
       const rEff = isl.r * wobble;
       const x = Math.cos(angle) * rEff;
-      const y = Math.sin(angle) * rEff * 0.48;
+      const y = Math.sin(angle) * rEff * 0.5; // compressed top surface vertically about 0.5 scale
       basePoints.push({ x, y });
     }
 
-    function drawIslandPath(ctx, pts, s) {
-      const scaled = pts.map(pt => ({ x: pt.x * s, y: pt.y * s }));
-      const n = scaled.length;
+    function drawIslandTop(ctx, pts) {
+      const n = pts.length;
       ctx.beginPath();
-      ctx.moveTo((scaled[0].x + scaled[n-1].x) / 2, (scaled[0].y + scaled[n-1].y) / 2);
+      ctx.moveTo((pts[0].x + pts[n-1].x) / 2, (pts[0].y + pts[n-1].y) / 2);
       for (let j = 0; j < n; j++) {
-        const p0 = scaled[j];
-        const p1 = scaled[(j + 1) % n];
+        const p0 = pts[j];
+        const p1 = pts[(j + 1) % n];
         const mx = (p0.x + p1.x) / 2;
         const my = (p0.y + p1.y) / 2;
         ctx.quadraticCurveTo(p0.x, p0.y, mx, my);
@@ -572,165 +528,127 @@ export function draw(ctx, state, W, H) {
     ctx.translate(isl.x, isl.y - liftPx);
 
     if (liftVal === 0) {
-      ctx.globalAlpha = 0.78;
+      ctx.globalAlpha = 0.85;
     }
 
-    // Tapered rocky underside
+    // Tapered rocky cliff underside narrowing to a point 80-130px below center with strata and hanging crystals
+    const pointDepth = 95 + (i % 5) * 8; // 80-130px below center
     ctx.fillStyle = biome.cliff;
     ctx.beginPath();
-    const startIdx = Math.floor(nPoints * 0.15);
-    const endIdx = Math.floor(nPoints * 0.85);
+    const startIdx = Math.floor(nPoints * 0.12);
+    const endIdx = Math.floor(nPoints * 0.88);
     ctx.moveTo(basePoints[startIdx].x, basePoints[startIdx].y);
     for (let j = startIdx; j <= endIdx; j++) {
       ctx.lineTo(basePoints[j].x, basePoints[j].y);
     }
-    ctx.quadraticCurveTo(0, isl.r * 1.1, basePoints[startIdx].x, basePoints[startIdx].y);
+    // Narrowing to a point below center
+    ctx.lineTo(0, pointDepth);
     ctx.closePath();
     ctx.fill();
 
-    // Cliff strata bands
-    ctx.strokeStyle = 'rgba(0, 0, 0, 0.5)';
+    // Strata lines on cliff
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.55)';
     ctx.lineWidth = 2.5;
-    for (let band = 0.3; band <= 0.8; band += 0.25) {
+    for (let band = 0.3; band <= 0.85; band += 0.2) {
       ctx.beginPath();
-      ctx.moveTo(-isl.r * 0.6 * (1 - band * 0.5), isl.r * band * 0.5);
-      ctx.quadraticCurveTo(0, isl.r * (band * 0.8 + 0.1), isl.r * 0.6 * (1 - band * 0.5), isl.r * band * 0.5);
+      ctx.moveTo(-isl.r * 0.5 * (1 - band * 0.5), isl.r * band * 0.4);
+      ctx.quadraticCurveTo(0, pointDepth * band * 0.7, isl.r * 0.5 * (1 - band * 0.5), isl.r * band * 0.4);
       ctx.stroke();
     }
 
-    // Hanging roots and crystals in biome accent
-    for (let r = 0; r < 8; r++) {
-      const rx = (hash(i * 47 + r) - 0.5) * isl.r * 0.8;
-      const ry = isl.r * (0.4 + hash(i * 61 + r) * 0.4);
-      ctx.fillStyle = (r % 2 === 0) ? biome.accent : biome.decor;
+    // Hanging crystals on underside
+    for (let cCr = 0; cCr < 6; cCr++) {
+      const crx = (hash(i * 37 + cCr * 13) - 0.5) * isl.r * 0.7;
+      const cry = pointDepth * (0.4 + hash(i * 53 + cCr * 17) * 0.45);
+      ctx.fillStyle = biome.accent;
       ctx.beginPath();
-      ctx.moveTo(rx - 3, ry);
-      ctx.lineTo(rx, ry + 15 + hash(r * 13) * 20);
-      ctx.lineTo(rx + 3, ry);
+      ctx.moveTo(crx - 4, cry);
+      ctx.lineTo(crx, cry + 18 + hash(cCr * 11) * 16);
+      ctx.lineTo(crx + 4, cry);
       ctx.closePath();
       ctx.fill();
     }
 
-    // Waterfall or mist fall
-    if (i % 2 === 0 || i % 5 === 0) {
-      const fallX = isl.r * 0.35;
-      const fallY = isl.r * 0.2;
-      const waterGrad = ctx.createLinearGradient(fallX, fallY, fallX, fallY + 120);
-      waterGrad.addColorStop(0, 'rgba(255, 255, 255, 0.9)');
-      waterGrad.addColorStop(0.5, biome.accent);
-      waterGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
-      ctx.fillStyle = waterGrad;
-      ctx.fillRect(fallX - 4, fallY, 8, 120 + Math.sin(state.time * 5 + i) * 10);
-    }
-
     // Island top surface
     ctx.fillStyle = biome.top;
-    drawIslandPath(ctx, basePoints, 1.0);
+    drawIslandTop(ctx, basePoints);
     ctx.fill();
 
-    // Biome patchwork fields
-    ctx.save();
-    drawIslandPath(ctx, basePoints, 1.0);
-    ctx.clip();
-    for (let tp = 0; tp < 7; tp++) {
-      const patchX = (hash(i * 41 + tp * 17) - 0.5) * isl.r * 1.3;
-      const patchY = (hash(i * 59 + tp * 23) - 0.5) * isl.r * 0.4;
-      const patchR = isl.r * (0.2 + hash(i * 71 + tp * 31) * 0.35);
-      const isLighter = hash(i * 83 + tp) > 0.45;
-      ctx.fillStyle = isLighter ? 'rgba(255, 255, 255, 0.22)' : 'rgba(0, 0, 0, 0.22)';
-      ctx.beginPath();
-      ctx.arc(patchX, patchY, patchR, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.restore();
-
-    // Beach rim
+    // Rim light
     ctx.strokeStyle = biome.accent;
-    ctx.lineWidth = liftVal > 0 ? 4 : 3;
-    drawIslandPath(ctx, basePoints, 0.97);
+    ctx.lineWidth = 4;
+    const innerPoints = basePoints.map(pt => ({ x: pt.x * 0.96, y: pt.y * 0.96 }));
+    drawIslandTop(ctx, innerPoints);
     ctx.stroke();
 
-    // Raised islands rising edge glow
     if (liftVal > 0) {
       ctx.strokeStyle = 'rgba(255, 240, 120, 0.95)';
       ctx.lineWidth = 3;
       ctx.shadowColor = '#facc15';
       ctx.shadowBlur = 10;
-      drawIslandPath(ctx, basePoints, 0.93);
+      drawIslandTop(ctx, innerPoints);
       ctx.stroke();
       ctx.shadowBlur = 0;
     }
 
-    // Contour rings
-    ctx.strokeStyle = biome.cliff;
-    ctx.lineWidth = 1.5;
-    ctx.globalAlpha = 0.4;
-    for (const sc of [0.78, 0.62, 0.46]) {
-      drawIslandPath(ctx, basePoints, sc);
-      ctx.stroke();
-    }
-    ctx.globalAlpha = liftVal === 0 ? 0.78 : 1.0;
-
-    // Winding path
-    ctx.strokeStyle = 'rgba(245, 230, 200, 0.65)';
-    ctx.lineWidth = 5;
+    // Faction banner / flag
+    const flagX = isl.r * 0.35;
+    const flagY = -isl.r * 0.15;
+    ctx.fillStyle = '#64748b';
+    ctx.fillRect(flagX - 2, flagY - 30, 4, 30);
+    ctx.fillStyle = faction.color;
     ctx.beginPath();
-    ctx.moveTo(-isl.r * 0.5, isl.r * 0.1);
-    ctx.quadraticCurveTo(-isl.r * 0.1, -isl.r * 0.15, isl.r * 0.2, -isl.r * 0.05);
-    ctx.quadraticCurveTo(isl.r * 0.4, 0, isl.r * 0.55, -isl.r * 0.2);
-    ctx.stroke();
+    ctx.moveTo(flagX + 2, flagY - 30);
+    ctx.lineTo(flagX + 24, flagY - 22);
+    ctx.lineTo(flagX + 2, flagY - 14);
+    ctx.closePath();
+    ctx.fill();
 
-    // Clustered trees, rocks, houses with lit windows
-    for (let d = 0; d < 22; d++) {
+    // Vertical towers, trees, houses standing vertically from top
+    for (let d = 0; d < 26; d++) {
       const angle = hash(i * 101 + d) * Math.PI * 2;
-      const distRatio = Math.sqrt(hash(i * 203 + d)) * 0.82;
+      const distRatio = Math.sqrt(hash(i * 203 + d)) * 0.8;
       const dx = Math.cos(angle) * isl.r * distRatio;
-      const dy = Math.sin(angle) * isl.r * distRatio * 0.46;
+      const dy = Math.sin(angle) * isl.r * distRatio * 0.5;
       const objType = Math.floor(hash(i * 307 + d) * 4);
 
       if (objType === 0) {
         ctx.fillStyle = biome.decor;
         ctx.beginPath();
-        ctx.arc(dx, dy - 10, 12 + hash(d) * 8, 0, Math.PI * 2);
+        ctx.arc(dx, dy - 8, 10 + hash(d) * 6, 0, Math.PI * 2);
         ctx.fill();
         ctx.fillStyle = '#261c14';
-        ctx.fillRect(dx - 2.5, dy, 5, 12);
+        ctx.fillRect(dx - 2, dy, 4, 10);
       } else if (objType === 1) {
         ctx.fillStyle = '#64748b';
         ctx.beginPath();
-        ctx.moveTo(dx - 9, dy + 8);
-        ctx.lineTo(dx, dy - 14);
-        ctx.lineTo(dx + 10, dy + 8);
+        ctx.moveTo(dx - 8, dy + 6);
+        ctx.lineTo(dx, dy - 12);
+        ctx.lineTo(dx + 8, dy + 6);
         ctx.closePath();
         ctx.fill();
       } else if (objType === 2) {
         ctx.fillStyle = biome.accent;
         ctx.beginPath();
-        ctx.moveTo(dx, dy - 14);
-        ctx.lineTo(dx + 6, dy + 2);
-        ctx.lineTo(dx, dy + 10);
-        ctx.lineTo(dx - 6, dy + 2);
+        ctx.moveTo(dx, dy - 12);
+        ctx.lineTo(dx + 5, dy + 2);
+        ctx.lineTo(dx, dy + 8);
+        ctx.lineTo(dx - 5, dy + 2);
         ctx.closePath();
         ctx.fill();
       } else {
         ctx.fillStyle = '#b45309';
-        ctx.fillRect(dx - 8, dy - 8, 16, 14);
+        ctx.fillRect(dx - 7, dy - 6, 14, 12);
         ctx.fillStyle = '#991b1b';
         ctx.beginPath();
-        ctx.moveTo(dx - 10, dy - 8);
-        ctx.lineTo(dx, dy - 18);
-        ctx.lineTo(dx + 10, dy - 8);
+        ctx.moveTo(dx - 9, dy - 6);
+        ctx.lineTo(dx, dy - 15);
+        ctx.lineTo(dx + 9, dy - 6);
         ctx.closePath();
         ctx.fill();
         ctx.fillStyle = '#fde047';
-        ctx.fillRect(dx - 3, dy - 4, 6, 6);
+        ctx.fillRect(dx - 2.5, dy - 3, 5, 5);
       }
-    }
-
-    if (desaturateFactor > 0.3) {
-      ctx.fillStyle = `rgba(100, 120, 150, ${(desaturateFactor - 0.3) * 0.4})`;
-      drawIslandPath(ctx, basePoints, 1.05);
-      ctx.fill();
     }
 
     ctx.restore();
@@ -739,16 +657,16 @@ export function draw(ctx, state, W, H) {
     labelRequests.push({
       type: 'island',
       priority: 2,
-      text: isl.name,
+      text: `${isl.name} [${faction.name}]`,
       worldX: isl.x,
-      worldY: isl.y - liftPx - isl.r * 0.48 - 28,
+      worldY: isl.y - liftPx - isl.r * 0.5 - 28,
       fontSize,
       style: 'pill',
       accent: biome.accent
     });
   }
 
-  // LANDMARKS
+  // Landmarks
   const sortedLandmarks = [...LANDMARKS].map(lm => {
     const isl = ISLANDS[lm.island];
     const lx = isl.x + lm.dx;
@@ -778,16 +696,16 @@ export function draw(ctx, state, W, H) {
         worldY: lm.ly - 22,
         fontSize: 11,
         style: 'plain',
-        accent: 'rgba(255, 255, 255, 0.9)'
+        accent: 'rgba(255, 255, 255, 0.95)'
       });
     }
   }
 
-  // NPCS & SPEECH
+  // NPCs
   const npcList = NPCS.map(npc => {
     const isl = ISLANDS[npc.island];
-    const nx = isl.x + 40;
-    const ny = isl.y - 30;
+    const nx = isl.x + 35;
+    const ny = isl.y - 25;
     const dist = Math.hypot(state.player.x - nx, state.player.y - ny);
     return { ...npc, nx, ny, dist };
   }).sort((a, b) => a.dist - b.dist);
@@ -805,19 +723,6 @@ export function draw(ctx, state, W, H) {
     ctx.strokeStyle = '#0f172a';
     ctx.lineWidth = 2;
     ctx.stroke();
-
-    if (npc.dist < 180) {
-      ctx.fillStyle = '#ffffff';
-      ctx.beginPath();
-      ctx.arc(0, -22, 5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.beginPath();
-      ctx.arc(-10, -32, 4, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.beginPath();
-      ctx.arc(10, -32, 6, 0, Math.PI * 2);
-      ctx.fill();
-    }
     ctx.restore();
 
     if (npc.dist < 180) {
@@ -828,7 +733,7 @@ export function draw(ctx, state, W, H) {
         priority: 4,
         text,
         worldX: npc.nx,
-        worldY: npc.ny - 48,
+        worldY: npc.ny - 45,
         fontSize: 11,
         style: 'plain',
         accent: isSpeech ? '#fde047' : '#ffffff'
@@ -836,25 +741,44 @@ export function draw(ctx, state, W, H) {
     }
   }
 
-  // QUEST TARGET
+  // HERO MOMENT: Giant ring gate radius about 100px above hero/current island with central tower and one soft-gradient light beam (not solid yellow pillar), orbiting islets.
   if (cq) {
     const tIsl = ISLANDS[cq.island];
-    const ringR = 60 + Math.sin(state.time * 6) * 14;
+    const ringR = 100; // radius about 100px above hero/current island
 
     ctx.save();
     ctx.translate(tIsl.x, tIsl.y);
 
-    ctx.strokeStyle = '#facc15';
-    ctx.lineWidth = 4.5;
+    // Giant ring gate
+    ctx.strokeStyle = 'rgba(250, 204, 21, 0.95)';
+    ctx.lineWidth = 5;
+    ctx.shadowColor = '#facc15';
+    ctx.shadowBlur = 18;
     ctx.beginPath();
-    ctx.arc(0, 0, ringR, 0, Math.PI * 2);
+    ctx.arc(0, -30, ringR, 0, Math.PI * 2);
     ctx.stroke();
+    ctx.shadowBlur = 0;
 
-    const qBeam = ctx.createLinearGradient(0, 0, 0, -700);
+    // One soft-gradient light beam (not solid yellow pillar)
+    const qBeam = ctx.createLinearGradient(0, -30, 0, -850);
     qBeam.addColorStop(0, 'rgba(250, 204, 21, 0.7)');
+    qBeam.addColorStop(0.5, 'rgba(250, 204, 21, 0.35)');
     qBeam.addColorStop(1, 'rgba(250, 204, 21, 0)');
     ctx.fillStyle = qBeam;
-    ctx.fillRect(-20, -700, 40, 700);
+    ctx.fillRect(-35, -850, 70, 820);
+
+    // Orbiting islets around ring gate
+    for (let o = 0; o < 4; o++) {
+      const oAngle = state.time * 1.5 + o * (Math.PI / 2);
+      const ox = Math.cos(oAngle) * (ringR + 25);
+      const oy = -30 + Math.sin(oAngle) * 35;
+      ctx.fillStyle = '#64748b';
+      ctx.beginPath();
+      ctx.ellipse(ox, oy, 16, 8, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillRect(ox - 2, oy - 16, 4, 16);
+    }
 
     ctx.restore();
 
@@ -862,16 +786,15 @@ export function draw(ctx, state, W, H) {
     labelRequests.push({
       type: 'quest',
       priority: 1,
-      text: `⭐ ${cq.title} (${distToQ}u)`,
+      text: `⭐ [Chapter ${cq.chapter}] ${cq.title} (${distToQ}u)`,
       worldX: tIsl.x,
-      worldY: tIsl.y - ringR - 20,
-      fontSize: 12,
+      worldY: tIsl.y - ringR - 50,
+      fontSize: 13,
       style: 'plain',
       accent: '#facc15'
     });
   }
 
-  // PARTICLES
   if (state.particles) {
     for (const pt of state.particles) {
       ctx.fillStyle = pt.color || '#ffb703';
@@ -881,77 +804,58 @@ export function draw(ctx, state, W, H) {
     }
   }
 
-  // 2. PLAYER HERO & VEHICLES
+  // PLAYER: Player skiff at least 90px wide, big sail, standing character, foreground.
   const p = state.player;
   ctx.save();
   ctx.translate(p.x, p.y);
 
-  // Soft shadow at feet
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.6)';
   ctx.beginPath();
-  ctx.ellipse(0, 6, 16, 8, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, 10, 48, 14, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  if (p.mode === 'foot') {
-    // Scarf / cape trailing behind player
-    ctx.fillStyle = '#38bdf8';
-    ctx.beginPath();
-    ctx.moveTo(0, -12);
-    ctx.quadraticCurveTo(-p.dir * 32, 6, -p.dir * 45, -4);
-    ctx.lineTo(-p.dir * 35, 12);
-    ctx.closePath();
-    ctx.fill();
+  const vDef = VEHICLES[p.vehicle] || VEHICLES[1];
 
-    // Distinct character body
-    ctx.fillStyle = '#ef4444';
-    ctx.beginPath();
-    ctx.ellipse(0, 0, 14, 22, 0, 0, Math.PI * 2);
-    ctx.fill();
+  // Skiff hull at least 90px wide (e.g. radius X = 50, width 100px)
+  ctx.fillStyle = p.vehicle >= 2 ? '#3b82f6' : '#d97706';
+  ctx.beginPath();
+  ctx.ellipse(0, 6, 52, 22, 0, 0, Math.PI * 2);
+  ctx.fill();
 
-    // Head / helmet
-    ctx.fillStyle = '#fbcfe8';
-    ctx.beginPath();
-    ctx.arc(0, -22, 11, 0, Math.PI * 2);
-    ctx.fill();
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 3;
+  ctx.stroke();
 
-    // Direction indicator
-    ctx.fillStyle = '#0f172a';
-    ctx.fillRect(p.dir * 3 - 3, -25, 6, 4);
-  } else {
-    const vDef = VEHICLES[p.vehicle] || VEHICLES[0];
-    
-    ctx.fillStyle = p.vehicle >= 2 ? '#3b82f6' : '#d97706';
-    ctx.beginPath();
-    ctx.ellipse(0, 4, 34, 16, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 2;
-    ctx.stroke();
-
-    ctx.font = '28px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(vDef.icon, 0, -4);
-
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.7)';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(0, 14);
-    ctx.lineTo(-p.vx * 0.25, 32);
-    ctx.stroke();
-  }
+  // Big mast & big sail
+  ctx.fillStyle = '#64748b';
+  ctx.fillRect(-3, -55, 6, 61);
 
   ctx.fillStyle = '#38bdf8';
-  ctx.strokeStyle = '#ffffff';
-  ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.moveTo(0, -46);
-  ctx.lineTo(-9, -60);
-  ctx.lineTo(9, -60);
+  ctx.moveTo(3, -52);
+  ctx.lineTo(55, -32);
+  ctx.lineTo(3, -12);
   ctx.closePath();
   ctx.fill();
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 2;
   ctx.stroke();
+
+  // Standing character on skiff foreground
+  ctx.fillStyle = '#ef4444';
+  ctx.beginPath();
+  ctx.ellipse(-12, -18, 10, 18, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = '#fbcfe8';
+  ctx.beginPath();
+  ctx.arc(-12, -38, 9, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.font = '24px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(vDef.icon, 14, -4);
 
   ctx.restore();
   ctx.restore();
@@ -962,13 +866,13 @@ export function draw(ctx, state, W, H) {
   // SCREEN-SPACE HUD & PANELS
   // ==========================================
 
-  // 1. TOP-LEFT TITLE PLATE: "SKYWARD ISLES" + compact depth strip under it
+  // 1. Top-Left Title Plate
   ctx.save();
-  ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.94)';
   ctx.strokeStyle = '#facc15';
   ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.roundRect(20, 20, 350, 58, 14);
+  ctx.roundRect(20, 20, 360, 52, 12);
   ctx.fill();
   ctx.stroke();
 
@@ -976,51 +880,102 @@ export function draw(ctx, state, W, H) {
   ctx.fillStyle = '#f8fafc';
   ctx.textAlign = 'left';
   ctx.textBaseline = 'top';
-  ctx.fillText('⚡ SKYWARD ISLES', 34, 28);
+  ctx.fillText('⚡ SKYWARD ISLES (288 QUESTS)', 32, 24);
 
   ctx.font = 'bold 10px sans-serif';
   ctx.fillStyle = '#38bdf8';
-  ctx.fillText('12 ISLANDS - 24 TOWERS - 144 QUESTS - 288 BRIDGES', 34, 48);
+  ctx.fillText('12 ISLANDS - 24 TOWERS - 288 BRIDGES - 72 RELICS - 12 GUARDIANS', 32, 44);
   ctx.restore();
 
-  // TOP-RIGHT COUNTERS: towers/raised/bridges and quests done/total
+  // Top-Right Counters
   ctx.save();
   const cTowers = towersLit(state);
   const cIslands = islandsRaised(state);
   const cBridges = bridgesOpen(state);
-  const cQuests = Math.min(144, state.questIndex);
+  const cQuests = Math.min(288, state.questIndex);
   const cCoins = state.coins;
 
-  const hudText = `🗼 ${cTowers}/24   🏝️ ${cIslands}/12   🌉 ${cBridges}/288   📜 Quests ${cQuests}/144   🪙 ${cCoins}`;
+  const hudText = `🗼 ${cTowers}/24   🏝️ ${cIslands}/12   🌉 ${cBridges}/288   📜 Quests ${cQuests}/288   🪙 ${cCoins}`;
   ctx.font = 'bold 12px sans-serif';
-  const hudW = ctx.measureText(hudText).width + 36;
-  ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+  const hudW = ctx.measureText(hudText).width + 32;
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.94)';
   ctx.strokeStyle = '#38bdf8';
   ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.roundRect(W - hudW - 20, 20, hudW, 42, 21);
+  ctx.roundRect(W - hudW - 20, 20, hudW, 38, 19);
   ctx.fill();
   ctx.stroke();
 
   ctx.fillStyle = '#38bdf8';
   ctx.textAlign = 'right';
   ctx.textBaseline = 'middle';
-  ctx.fillText(hudText, W - 38, 41);
+  ctx.fillText(hudText, W - 36, 39);
   ctx.restore();
 
-  // 2. QUEST TRACKER PANEL (Bottom-Left): Chapter and kind icon, current title, objective, progress, next two upcoming, reward & coins
+  // SYSTEMS STRIP SLIMMER (height at most 44px) so world stays visible; labels not overlapping hero moment.
+  ctx.save();
+  const stripW = W - 40;
+  const stripH = 40;
+  const stripX = 20;
+  const stripY = H - 240;
+
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.95)';
+  ctx.strokeStyle = '#38bdf8';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.roundRect(stripX, stripY, stripW, stripH, 10);
+  ctx.fill();
+  ctx.stroke();
+
+  const panelW = stripW / 4;
+  const panelsData = [
+    { icon: '🚩', label: 'FACTIONS', val: '6 Banners', color: '#38bdf8' },
+    { icon: '💨', label: 'WIND ROUTES', val: '24 Arcs', color: '#facc15' },
+    { icon: '⚒️', label: 'CRAFTING', val: '36 Recipes', color: '#f43f5e' },
+    { icon: '💎', label: 'RELICS / BOSSES', val: '72 / 12', color: '#a855f7' }
+  ];
+
+  for (let pi = 0; pi < 4; pi++) {
+    const pData = panelsData[pi];
+    const px = stripX + pi * panelW;
+
+    if (pi > 0) {
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.15)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(px, stripY + 6);
+      ctx.lineTo(px, stripY + stripH - 6);
+      ctx.stroke();
+    }
+
+    ctx.font = '15px sans-serif';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(pData.icon, px + 14, stripY + stripH / 2);
+
+    ctx.font = 'bold 10px sans-serif';
+    ctx.fillStyle = '#94a3b8';
+    ctx.fillText(pData.label, px + 40, stripY + 12);
+
+    ctx.font = 'bold 13px sans-serif';
+    ctx.fillStyle = pData.color;
+    ctx.fillText(pData.val, px + 40, stripY + 27);
+  }
+  ctx.restore();
+
+  // 2. Quest Tracker Panel (Bottom-Left)
   ctx.save();
   const activeQ = currentQuest(state);
-  const qCardW = 360;
-  const qCardH = 150;
+  const qCardW = 340;
+  const qCardH = 145;
   const qX = 20;
   const qY = H - qCardH - 20;
 
-  ctx.fillStyle = 'rgba(15, 23, 42, 0.94)';
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.95)';
   ctx.strokeStyle = '#facc15';
   ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.roundRect(qX, qY, qCardW, qCardH, 14);
+  ctx.roundRect(qX, qY, qCardW, qCardH, 12);
   ctx.fill();
   ctx.stroke();
 
@@ -1032,63 +987,61 @@ export function draw(ctx, state, W, H) {
   ctx.fillStyle = '#facc15';
   ctx.textAlign = 'left';
   ctx.textBaseline = 'top';
-  ctx.fillText(`CHAPTER ${chapterNum} • ${kindIcon} ${activeQ ? kindObj?.label : 'COMPLETE'}`, qX + 14, qY + 12);
+  ctx.fillText(`CHAPTER ${chapterNum} • ${kindIcon} ${activeQ ? kindObj?.label : 'COMPLETE'}`, qX + 12, qY + 10);
 
   if (activeQ) {
     ctx.font = 'bold 13px sans-serif';
     ctx.fillStyle = '#ffffff';
-    ctx.fillText(activeQ.title, qX + 14, qY + 32);
+    ctx.fillText(activeQ.title, qX + 12, qY + 28);
 
     ctx.font = '11px sans-serif';
-    ctx.fillStyle = '#94a3b8';
-    ctx.fillText(activeQ.desc, qX + 14, qY + 52);
+    ctx.fillStyle = '#cbd5e1';
+    ctx.fillText(activeQ.desc, qX + 12, qY + 48);
 
-    const qNum = Math.min(144, state.questIndex + 1);
+    const qNum = Math.min(288, state.questIndex + 1);
     ctx.font = 'bold 11px sans-serif';
     ctx.fillStyle = '#38bdf8';
-    ctx.fillText(`Progress: Quest ${qNum} of 144`, qX + 14, qY + 70);
+    ctx.fillText(`Progress: Quest ${qNum} of 288`, qX + 12, qY + 68);
 
     const n1 = QUESTS[state.questIndex + 1];
-    const n2 = QUESTS[state.questIndex + 2];
-    const nextStr = `Next: ${n1 ? n1.title : 'None'} ${n2 ? '• ' + n2.title : ''}`;
+    const nextStr = `Next: ${n1 ? n1.title : 'None'}`;
     ctx.font = '10px sans-serif';
-    ctx.fillStyle = '#64748b';
-    ctx.fillText(nextStr.substring(0, 58), qX + 14, qY + 90);
+    ctx.fillStyle = '#94a3b8';
+    ctx.fillText(nextStr.substring(0, 52), qX + 12, qY + 88);
 
     ctx.font = 'bold 11px sans-serif';
     ctx.fillStyle = '#fde047';
-    ctx.fillText(`Reward: 🎁 ${activeQ.reward} | 🪙 +${activeQ.coins} Coins`, qX + 14, qY + 114);
+    ctx.fillText(`Reward: 🎁 ${activeQ.reward} | 🪙 +${activeQ.coins} Coins`, qX + 12, qY + 110);
   } else {
     ctx.font = '13px sans-serif';
     ctx.fillStyle = '#22c55e';
-    ctx.fillText('All Quests Completed! 144/144', qX + 14, qY + 50);
+    ctx.fillText('All Quests Completed! 288/288', qX + 12, qY + 50);
     ctx.font = '11px sans-serif';
     ctx.fillStyle = '#fde047';
-    ctx.fillText('Final Crown Unlocked • Explore Freely', qX + 14, qY + 74);
+    ctx.fillText('Final Crown Unlocked • Explore Freely', qX + 12, qY + 75);
   }
   ctx.restore();
 
-  // 3. MINIMAP (Bottom-Right): island dots in biome colors, raised islands ringed, faint route line from player to quest island, quest marker star, player arrow, tiny island initial labels only for raised islands if they fit without overlap.
+  // 3. Minimap (Bottom-Right)
   ctx.save();
-  const mapW = 280;
-  const mapH = 200;
+  const mapW = 260;
+  const mapH = 180;
   const mapX = W - mapW - 20;
   const mapY = H - mapH - 20;
 
-  ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.94)';
   ctx.strokeStyle = '#38bdf8';
   ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.roundRect(mapX, mapY, mapW, mapH, 14);
+  ctx.roundRect(mapX, mapY, mapW, mapH, 12);
   ctx.fill();
   ctx.stroke();
 
-  const mScaleX = (mapW - 30) / WORLD.w;
-  const mScaleY = (mapH - 30) / WORLD.h;
-  const mOffX = mapX + 15;
-  const mOffY = mapY + 15;
+  const mScaleX = (mapW - 24) / WORLD.w;
+  const mScaleY = (mapH - 24) / WORLD.h;
+  const mOffX = mapX + 12;
+  const mOffY = mapY + 12;
 
-  // Faint route line from player to quest island
   if (activeQ) {
     const tIsl = ISLANDS[activeQ.island];
     const pmx = mOffX + state.player.x * mScaleX;
@@ -1096,8 +1049,8 @@ export function draw(ctx, state, W, H) {
     const qmx = mOffX + tIsl.x * mScaleX;
     const qmy = mOffY + tIsl.y * mScaleY;
 
-    ctx.strokeStyle = 'rgba(250, 204, 21, 0.6)';
-    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = 'rgba(250, 204, 21, 0.7)';
+    ctx.lineWidth = 2;
     ctx.setLineDash([4, 4]);
     ctx.beginPath();
     ctx.moveTo(pmx, pmy);
@@ -1111,7 +1064,7 @@ export function draw(ctx, state, W, H) {
     const biome = BIOMES[isl.biome] || BIOMES[0];
     const mx = mOffX + isl.x * mScaleX;
     const my = mOffY + isl.y * mScaleY;
-    const mr = Math.max(4, isl.r * mScaleX * 0.5);
+    const mr = Math.max(3, isl.r * mScaleX * 0.5);
     const isRaised = state.targetLift[i] > 0 || (state.lift && state.lift[i] > 0.05);
 
     ctx.fillStyle = biome.top;
@@ -1121,50 +1074,28 @@ export function draw(ctx, state, W, H) {
 
     if (isRaised) {
       ctx.strokeStyle = '#facc15';
-      ctx.lineWidth = 2;
+      ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.arc(mx, my, mr + 3, 0, Math.PI * 2);
+      ctx.arc(mx, my, mr + 2.5, 0, Math.PI * 2);
       ctx.stroke();
     }
 
     if (activeQ && activeQ.island === i) {
-      // Quest marker star
       ctx.fillStyle = '#facc15';
-      ctx.font = '12px sans-serif';
+      ctx.font = '10px sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText('⭐', mx, my - mr - 8);
-    }
-
-    // Tiny island initial labels only for raised islands if they fit
-    if (isRaised) {
-      const initials = isl.name.split(' ').map(w => w[0]).join('').substring(0, 3);
-      ctx.font = '8px sans-serif';
-      ctx.fillStyle = '#ffffff';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(initials, mx, my);
+      ctx.fillText('⭐', mx, my - mr - 6);
     }
   }
 
-  for (const tower of TOWERS) {
-    if (state.lit && state.lit.has(tower.id)) {
-      const tPos = getTowerPos(tower);
-      const mx = mOffX + tPos.x * mScaleX;
-      const my = mOffY + tPos.y * mScaleY;
-      ctx.fillStyle = '#facc15';
-      ctx.fillRect(mx - 1.5, my - 1.5, 3, 3);
-    }
-  }
-
-  // Player arrow / indicator on minimap
   const pmx = mOffX + state.player.x * mScaleX;
   const pmy = mOffY + state.player.y * mScaleY;
   ctx.fillStyle = '#ffffff';
   ctx.strokeStyle = '#ef4444';
   ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.arc(pmx, pmy, 4, 0, Math.PI * 2);
+  ctx.arc(pmx, pmy, 3.5, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
 
@@ -1172,33 +1103,33 @@ export function draw(ctx, state, W, H) {
   ctx.fillStyle = '#38bdf8';
   ctx.textAlign = 'right';
   ctx.textBaseline = 'top';
-  ctx.fillText('N ▲', mapX + mapW - 10, mapY + 8);
+  ctx.fillText('N ▲', mapX + mapW - 8, mapY + 6);
 
   ctx.restore();
 
-  // BOTTOM-CENTER: Controls Hint (ensured no overlap with quest tracker panel which ends at y = H - 20)
+  // Bottom Controls Hint
   ctx.save();
   const hintText = '[WASD/Arrows] Move | [E/Space] Ignite Tower | [1-4] Vehicle | [R] Action';
   ctx.font = '11px sans-serif';
-  const hintW = ctx.measureText(hintText).width + 28;
+  const hintW = ctx.measureText(hintText).width + 24;
   const hintX = (W - hintW) / 2;
-  const hintY = H - 30;
+  const hintY = H - 24;
 
-  ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.2)';
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
   ctx.lineWidth = 1;
   ctx.beginPath();
-  ctx.roundRect(hintX, hintY, hintW, 24, 12);
+  ctx.roundRect(hintX, hintY, hintW, 20, 10);
   ctx.fill();
   ctx.stroke();
 
   ctx.fillStyle = '#cbd5e1';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(hintText, W / 2, hintY + 12);
+  ctx.fillText(hintText, W / 2, hintY + 10);
   ctx.restore();
 
-  // 4. BANNER (Compact pill below top HUD)
+  // Banner
   if (state.bannerT > 0 && state.banner) {
     ctx.save();
     ctx.font = 'bold 12px sans-serif';
@@ -1212,22 +1143,22 @@ export function draw(ctx, state, W, H) {
       bText += '...';
       tMetrics = ctx.measureText(bText);
     }
-    const bW = tMetrics.width + 40;
+    const bW = tMetrics.width + 36;
     const bX = (W - bW) / 2;
-    const bY = 76;
+    const bY = 70;
 
     ctx.fillStyle = 'rgba(15, 23, 42, 0.94)';
     ctx.strokeStyle = '#facc15';
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.roundRect(bX, bY, bW, 34, 17);
+    ctx.roundRect(bX, bY, bW, 32, 16);
     ctx.fill();
     ctx.stroke();
 
     ctx.fillStyle = '#facc15';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(bText, W / 2, bY + 17);
+    ctx.fillText(bText, W / 2, bY + 16);
     ctx.restore();
   }
 }
