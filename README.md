@@ -1,8 +1,8 @@
 # SKYWARD ISLES: Light 24 Towers, Raise 12 Islands, 144 Quests in 12 Chapters, 288 Wind Bridges
 
-![make.fun](https://make.fun/badge/best-open-world-game-20261224-0000.svg)
-![make.fun](https://make.fun/badge/best-open-world-game-20261224-0000/rank.svg)
-![make.fun](https://make.fun/badge/best-open-world-game-20261224-0000/reward.svg)
+[![make.fun · best-open-world-game-20261224-0000](https://make.fun/badge/best-open-world-game-20261224-0000.svg)](https://make.fun/bounty/best-open-world-game-20261224-0000?utm_source=github&utm_medium=readme&utm_campaign=best-open-world-game-20261224-0000)
+[![rank](https://make.fun/badge/best-open-world-game-20261224-0000/jhonkarl436-max/skyward-isles-open-world/rank.svg)](https://make.fun/bounty/best-open-world-game-20261224-0000/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-open-world-game-20261224-0000)
+[![reward](https://make.fun/badge/best-open-world-game-20261224-0000/jhonkarl436-max/skyward-isles-open-world/reward.svg)](https://make.fun/bounty/best-open-world-game-20261224-0000?utm_source=github&utm_medium=readme&utm_campaign=best-open-world-game-20261224-0000)
 
 ## Overview
 
